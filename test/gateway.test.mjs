@@ -35,6 +35,9 @@ test('real PostgreSQL transactions, event idempotency, stale snapshots, SSE/rest
     const hardware={entity:'mac',observedAt:new Date().toISOString(),payload:{cpu:30,ramTotal:16,ramUsed:10,pressure:40,pressureLevel:0,compressed:3,swapUsed:2,swapTotal:4}};
     assert.equal((await post(hardware)).status,204);assert.equal((await post(hardware)).status,204);
     const client=database.getPgClient();await client.connect();assert.equal((await client.query('select count(*) from metric_samples')).rows[0].count,'1');await client.end();
+    const noPressure={...hardware,observedAt:new Date(Date.now()+1).toISOString(),payload:{...hardware.payload,pressure:null,pressureLevel:null}};
+    assert.equal((await post(noPressure)).status,204);
+    assert.equal((await overview()).snapshots.find(x=>x.id==='mac').payload.pressure,null);
     await database.stop();assert.equal((await fetch(base+'/api/v1/overview')).status,503);
     await database.start();
     for(let attempt=0;attempt<20;attempt++){try{result=await overview();break;}catch{await delay(250);}}

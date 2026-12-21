@@ -21,7 +21,7 @@ final class Monitor: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--probe") {
             DispatchQueue.main.asyncAfter(deadline: .now()+0.5) { self.toggle() }
             DispatchQueue.main.asyncAfter(deadline: .now()+2) {
-                self.web.evaluateJavaScript("document.getElementById('connection')?.innerText") { value, _ in
+                self.web.evaluateJavaScript("[document.getElementById('connection')?.innerText,document.getElementById('agentSummary')?.innerText,document.querySelectorAll('#agents .activity-row').length,document.getElementById('pressure')?.innerText,'overflow='+Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth)].join(' | ')") { value, _ in
                     print("visible=\(self.popover.isShown) connection=\(value ?? "unavailable")")
                     self.toggle()
                     DispatchQueue.main.asyncAfter(deadline: .now()+0.5) {

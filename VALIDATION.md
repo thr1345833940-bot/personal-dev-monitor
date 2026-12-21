@@ -58,3 +58,28 @@ node test/collector-integration.mjs
 # 后端已启动时，在单独终端执行短时真正弹窗测试
 build/monitor-panel --probe
 ```
+
+## Phase 2 — Agent 活动监控 v0.2.0
+
+日期 2026-12-21。用户确认项目级试点通过后，接入全部现有开发工作区。仅新增两个 Agent 的用户级监控 Hook，允许路径见 README。试点均为无副作用 `printf` 合成任务，不使用已有对话正文；原 v0.1 数据保留。
+
+| 验收项 | 实测结果 |
+|---|---|
+| Codex CLI 隔离试点 | 退出 0，12.65 秒；实取 SessionStart、UserPromptSubmit、Pre/PostModelRequest、Pre/PostToolUse、Stop、SessionEnd 共 10 条事件。工具前后 ID 一致，轮次 ID 来自原生 `turn_id` 的哈希。 |
+| Antigravity CLI 隔离试点 | 退出 0，13.12 秒；会话开始、模型前后、工具前后及 Stop 共 8 条。原生 `executionNum` 只在 Stop 中观察到；运行时用事件顺序和会话关联。 |
+| Antigravity 桌面隔离试点 | 实际从应用中新建仅含临时目录的项目，执行无副作用命令并获得 8 条同类 Hook 事件，任务完成。 |
+| Codex 本机 App Server 与全局 Hook | 系统禁止自动操作 Codex 桌面界面，未作原生 GUI 新会话实测。通过真实 CLI `/hooks` 审核并启用本监控的 10 条用户级 Hook，再用本机 App Server 的 `hooks/list` 读取 personal-dev-monitor 和 qwen3-tts-local，均返回 10 条 trusted。App Server 临时只读任务 `turn/completed`，9 组 `hook/started`/`hook/completed`；对应事件经真实监控后台入库。 |
+| Antigravity 正式工作区全局 Hook | 在已运行的桌面应用中新建 personal-dev-monitor 项目会话，未使用项目级 Hook。正式网关实际连续读得状态 `running/model_start` → `idle/turn_stop`，事件包含工具开始、工具结束；无需重启该桌面应用。 |
+| 真实正式数据库升级 | v0.1 schema 增量扩展实体类别，既有硬件数据保留；生产库实际读出 622 条硬件历史指标，时间跨度 33.9 分钟，另有 19 条 Agent 事件、3 个会话（含验收和 CLI 审核会话）。此次升级沿用正式目录数据及原端口。 |
+| 最终正式菜单栏 | 正常启动器重新启动 v0.2 后，真实 WKWebView 回执为 `visible=true connection=● 已连接 | 0 执行中 | 3 | 内存压力 正常 · 48% | overflow=0`，收起 `closed=true`。三个真实会话均可读取，横向无溢出。 |
+| 隔离集成回归 | `npm test` 5 项全通过：20 并发 Hook、敏感字段拒绝及目录限制、轮次状态、旧数据库 schema 兼容、重复/迟到事件、数据库与网关重启、离线缓冲重传、SSE、既有硬件事件与历史。实际 hook→本机文件→真 PostgreSQL→SSE 延迟 261–267 ms；19 条正式 Agent 事件来自真实测试。原 `node test/collector-integration.mjs` 继续通过，独立 Ollama 启动识别 413 ms。 |
+| Hook 开销和范围 | 20 个并发写入都完成且 ID 唯一；在高内存压力下 12 个逐次真实 Python Hook 调用的中位 74.3 ms、最大 98.3 ms。测试证明作用域之外不产生事件、无网关访问、私密正文／原始 ID／命令／工具参数／转录路径均未写入，写入失败返回正常 `{}`。超过 4 MiB 的原始 payload 跳过，硬杀或磁盘耗尽可能丢失尚未发布的单个事件。试验证明禁用和再次安装可保留无关 Hook。 |
+| 持续资源 | 正常启动入口的新实例五分钟共 11 个间隔 30 秒的进程树样本，CPU 瞬时中位 1.1%、最大 3.7%，RSS 算术合计中位 111.0 MiB、最大 119.1 MiB，硬件数据最大年龄 3.08 秒。期间内存压力等级均为 1，RSS 存在共享页重复统计且未计独立 WebKit 服务进程；不能直接与 v0.1 瞬时样本比较。已有硬件历史跨度 33.9 分钟，仍需长期日常观测。 |
+| 模型实际权重验收 | 首次检查内存压力等级 1，跳过加载；稍后 3 次连续正常（等级 0），在独立 PostgreSQL/HTTP/TTS 端口启动真实 1.7B CustomVoice 8bit 验收。测试过程中内存压力再次告警，监控探测器自动取消，仅结束测试自己的服务。检查 17564、17565、17566 三个监听全部关闭，正式监控与既有服务正常。尚未证明真实权重的加载／卸载显示，后续内存充裕时用 `node test/model-load-integration.mjs` 复验。 |
+| 内存压力显示准确性 | 发现 v0.1 将 macmon `pressure_percent` 误标为空闲百分比。系统实际样例压力 69%、OS 空闲 32%，核对 macmon 的 [字段说明](https://github.com/vladkens/macmon/blob/main/readme.md) 后修正为压力百分比，历史原始数值无需改动；压力字段不可用时使用 null 并继续采集硬件数据。 |
+
+### Phase 2 范围与限制
+
+- 当前 Agent 状态来自 Hook 所观察的事实，活动超过三分钟无事件时显示「状态未确认」。审批请求转移逻辑由测试数据验证，尚未制造用户真实审批或人为中断来触发这些事件。Antigravity 未获得单独的原生 SessionEnd Hook。Codex 当前已经打开的桌面会话可能需新建会话后才应用用户级配置，未通过被禁止的 GUI 自动操作验证。
+- 仅使用本机回环、允许的开发目录和专属项目数据库。Agent 单元和事件均使用哈希标识，不读取会话转录。外部服务器、跨机网络、外部或未映射 Worktree 及后续项目任务关联未纳入。本阶段不更改其他项目源码，也不启动真实用户模型负载来制造压力。
+- v0.2 安装后全局 Hook 在监控关闭时仍可写入文件缓冲，`python3 hooks/install.py --disable` 可停用本项目的 Hook，重启 Agent 会话生效。只有本机 Hook 配置与项目源文件的绝对路径相连；配置不推送到仓库。

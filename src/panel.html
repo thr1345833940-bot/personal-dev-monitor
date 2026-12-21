@@ -1,17 +1,128 @@
 <!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>研发监控</title>
 <style>
-:root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#26363b;background:#f5f5f1}body{margin:0;padding:18px;max-width:530px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}h1{font-size:19px;margin:0;font-weight:650}h2{font-size:12px;color:#65716e;margin:20px 0 8px;letter-spacing:.03em}#connection{font-size:12px;color:#9b621c}.ok{color:#217a5c!important}.stale{color:#a86129!important}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px}.card{padding:13px;background:#fff;border:1px solid #e0e3dc;border-radius:9px}.label{font-size:12px;color:#65716e}.value{font-size:24px;font-weight:590;font-variant-numeric:tabular-nums;margin:6px 0 3px}.detail{font-size:11px;color:#65716e}progress{width:100%;height:7px;accent-color:#408e79}.row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #e3e6df;font-size:13px;gap:10px}.row:last-child{border:0}.list{background:#fff;border:1px solid #e0e3dc;border-radius:9px;overflow:hidden}.state{font-size:12px;color:#65716e;white-space:nowrap}.time{font-size:11px;color:#65716e}footer{font-size:11px;color:#65716e;margin-top:13px}.empty{padding:10px;color:#65716e;font-size:12px}@media(prefers-color-scheme:dark){:root{background:#202523;color:#e4e9e4}.card,.list{background:#282e2a;border-color:#404940}.row{border-color:#404940}.label,.detail,.time,footer,h2,.state{color:#a8b5ac}.ok{color:#7ed5a8!important}.stale{color:#efb46e!important}}
+:root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#26363b;background:#f5f5f1}body{margin:0;padding:18px;max-width:530px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}h1{font-size:19px;margin:0;font-weight:650}h2{font-size:12px;color:#65716e;margin:20px 0 8px;letter-spacing:.03em}#connection{font-size:12px;color:#9b621c}.ok{color:#217a5c!important}.stale{color:#a86129!important}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px}.card{padding:13px;background:#fff;border:1px solid #e0e3dc;border-radius:9px}.label{font-size:12px;color:#65716e}.value{font-size:24px;font-weight:590;font-variant-numeric:tabular-nums;margin:6px 0 3px}.detail{font-size:11px;color:#65716e}progress{width:100%;height:7px;accent-color:#408e79}.row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #e3e6df;font-size:13px;gap:10px}.row:last-child{border:0}.row>span:first-child{min-width:0;overflow-wrap:anywhere}.list{background:#fff;border:1px solid #e0e3dc;border-radius:9px;overflow:hidden}.state{font-size:12px;color:#65716e;white-space:nowrap}.time{font-size:11px;color:#65716e} .activity-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid #e3e6df}.activity-row:last-child{border:0}.activity-row strong{font-size:12px;font-weight:600;overflow-wrap:anywhere}.activity-row .descriptor{font-size:11px;color:#65716e;line-height:1.5;margin-top:3px;overflow-wrap:anywhere}.activity-row .state{text-align:right}.activity-summary{font-size:12px;color:#65716e;float:right;font-weight:400}details summary{cursor:pointer;font-size:12px;padding:10px 12px;color:#65716e}details[open] summary{border-bottom:1px solid #e0e3dc}@media(prefers-color-scheme:dark){.activity-row,details[open] summary{border-color:#404940}.activity-summary,.activity-row .descriptor,details summary{color:#a8b5ac}}footer{font-size:11px;color:#65716e;margin-top:13px}.empty{padding:10px;color:#65716e;font-size:12px}@media(prefers-color-scheme:dark){:root{background:#202523;color:#e4e9e4}.card,.list{background:#282e2a;border-color:#404940}.row{border-color:#404940}.label,.detail,.time,footer,h2,.state{color:#a8b5ac}.ok{color:#7ed5a8!important}.stale{color:#efb46e!important}}
 </style>
 <header><h1>本机研发监控</h1><span id="connection">正在连接</span></header>
 <div class="metrics"><div class="card"><div class="label">CPU 活跃</div><div class="value" id="cpu">—</div><progress id="cpubar" max="100" value="0"></progress></div><div class="card"><div class="label">内存使用</div><div class="value" id="ram">—</div><progress id="rambar" max="100" value="0"></progress><div class="detail" id="total"></div></div><div class="card"><div class="label">压缩内存</div><div class="value" id="compressed">—</div><div class="detail" id="pressure">压力 —</div></div><div class="card"><div class="label">Swap</div><div class="value" id="swap">—</div><div class="detail" id="swapTotal"></div></div></div>
-<h2>模型与推理服务</h2><div class="list" id="services"><div class="empty">等待采集</div></div><h2>近期状态变化</h2><div class="list" id="events"><div class="empty">暂无记录</div></div><footer id="updated">等待数据</footer>
+<h2>Agent 活动 <span class="activity-summary" id="agentSummary"></span></h2><div class="list" id="agents"><div class="empty">等待 Agent 事件</div></div>
+<h2>模型与推理服务</h2><div class="list" id="services"><div class="empty">等待采集</div></div><h2>近期 Agent 事件</h2><div class="list" id="agentEvents"><div class="empty">暂无记录</div></div><h2>近期状态变化</h2><div class="list" id="events"><div class="empty">暂无记录</div></div><footer id="updated">等待数据</footer>
 <script>
 const el=id=>document.getElementById(id);let data=null,connected=false,lastSuccess=0,refreshing=false;const gb=n=>(n/1073741824).toFixed(2)+' GB';const time=s=>new Date(s).toLocaleTimeString('zh-CN',{hour12:false});const fresh=s=>s&&Date.now()-new Date(s)<12000;
 const labels={ollama:'Ollama / Qwen3.5',tts:'Qwen3-TTS API',ttsweb:'Qwen3-TTS Web',voice:'Qwen Voice Studio',llamacpp:'llama.cpp 进程'};
 function row(label,state,style=''){const div=document.createElement('div');div.className='row';const l=document.createElement('span');l.textContent=label;const r=document.createElement('span');r.className='state '+style;r.textContent=state;div.append(l,r);return div;}
 function status(p){return p?.running?(p.loaded===true?'运行 · 模型已加载':p.loaded===false?'运行 · 未加载':'服务运行'):'未运行';}
-function render(){const healthy=connected&&Date.now()-lastSuccess<12000;el('connection').textContent=healthy?'● 已连接':'● 连接中断 / 重试';el('connection').className=healthy?'ok':'stale';if(!data)return;const hw=data.snapshots.find(s=>s.id==='mac');const p=hw?.payload;const current=fresh(hw?.observed_at);if(p){el('cpu').textContent=p.cpu.toFixed(1)+'%';el('cpubar').value=p.cpu;el('ram').textContent=gb(p.ramUsed);el('rambar').value=100*p.ramUsed/p.ramTotal;el('total').textContent='共 '+gb(p.ramTotal);el('compressed').textContent=gb(p.compressed);el('pressure').textContent='内存压力 '+(['正常','警告','严重'][p.pressureLevel]??p.pressureLevel)+' · 空闲 '+p.pressure+'%';el('swap').textContent=gb(p.swapUsed);el('swapTotal').textContent='共 '+gb(p.swapTotal);}
-for(const card of document.querySelectorAll('.card'))card.style.opacity=current&&healthy?1:0.55;el('updated').textContent=hw?.observed_at?'硬件采集 '+time(hw.observed_at)+(current&&healthy?'':' · 数据已过期或失联'):'等待硬件采集';el('updated').className=current&&healthy?'':'stale';el('services').replaceChildren(...data.snapshots.filter(s=>s.kind==='service').map(s=>row(s.label,!healthy||!fresh(s.observed_at)?'状态过期':status(s.payload),healthy&&fresh(s.observed_at)&&s.payload?.running?'ok':!healthy||!fresh(s.observed_at)?'stale':'')));el('events').replaceChildren(...(data.events.length?data.events.slice(0,5).map(e=>row(labels[e.entity_id]||e.entity_id,status(e.payload)+' · '+time(e.observed_at))):[row('暂无变化','')]));}
+
+const agentNames = {codex:'Codex', antigravity:'Antigravity'};
+const activityNames = {
+  session_start:'会话开始', session_end:'会话结束', turn_start:'轮次开始',
+  model_start:'模型请求', model_end:'模型响应', tool_start:'工具开始',
+  tool_end:'工具结束', approval_request:'审批请求', turn_stop:'轮次结束', interrupt:'已中断'
+};
+const toolNames = {shell:'终端', edit:'编辑', read:'读取', external:'外部工具', other:'其他工具'};
+
+function ageText(timestamp) {
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(timestamp)) / 1000));
+  if (seconds < 60) return seconds + ' 秒';
+  if (seconds < 3600) return Math.floor(seconds / 60) + ' 分钟';
+  return Math.floor(seconds / 3600) + ' 小时';
+}
+function agentActivity(session, healthy) {
+  const p = session.payload;
+  const active = ['running','approval'].includes(p.state);
+  const uncertain = active && (!healthy || Date.now() - new Date(session.observed_at) > 180000);
+  const label = {running:'执行中', approval:'审批请求', idle:p.lastEvent === 'session_start' ? '会话开始' : '轮次结束', ended:'会话结束', interrupted:'已中断'}[p.state] || '未知';
+  return {active:active && !uncertain, uncertain, label:uncertain ? '状态未确认' : label};
+}
+function agentRow(session, status) {
+  const p = session.payload;
+  const line = document.createElement('div');
+  line.className = 'activity-row';
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = (agentNames[p.agent] || p.agent) + ' · ' + p.project;
+  const detail = document.createElement('div');
+  detail.className = 'descriptor';
+  detail.textContent = '会话 ' + p.session.slice(0,8) + (p.turn ? ' · 轮次 ' + p.turn.slice(0,8) : '') +
+    ' · ' + (activityNames[p.lastEvent] || p.lastEvent) + (p.category ? ' ' + toolNames[p.category] : '');
+  info.append(title,detail);
+  const meta = document.createElement('div');
+  meta.className = 'state ' + (status.uncertain || p.state === 'approval' ? 'stale' : status.active ? 'ok' : '');
+  meta.textContent = status.label;
+  const timing = document.createElement('div');
+  timing.className = 'detail';
+  timing.textContent = status.active ? ageText(p.startedAt) : ageText(session.observed_at) + '前';
+  meta.append(timing);
+  line.append(info,meta);
+  return line;
+}
+function agentEventRow(event) {
+  const p = event.payload;
+  const display = (agentNames[p.agent] || p.agent) + ' · ' + p.project;
+  const description = (activityNames[p.event] || p.event) + (p.category ? ' ' + toolNames[p.category] : '') + ' · ' + time(event.observed_at);
+  const line = row(display, description);
+  if (p.tool) line.title = '工具调用 ' + p.tool.slice(0,8);
+  return line;
+}
+function renderAgents(healthy) {
+  const entries = (data.agents || []).map(session => ({session,status:agentActivity(session,healthy)}));
+  const recent = entries.filter(({session,status}) => status.active || Date.now() - new Date(session.observed_at) < 86400000);
+  const active = recent.filter(({status}) => status.active);
+  const waiting = active.filter(({session}) => session.payload.state === 'approval');
+  const uncertain = recent.filter(({status}) => status.uncertain);
+  el('agentSummary').textContent = (active.length - waiting.length) + ' 执行中' +
+    (waiting.length ? ' · ' + waiting.length + ' 审批请求' : '') + (uncertain.length ? ' · ' + uncertain.length + ' 待确认' : '');
+  const ordered = [...active,...uncertain,...recent.filter(({status}) => !status.active && !status.uncertain)];
+  const rows = ordered.slice(0,6).map(({session,status}) => agentRow(session,status));
+  if (ordered.length > 6) {
+    const more = document.createElement('details');
+    more.open = el('agents').querySelector('details')?.open === true;
+    const summary = document.createElement('summary');
+    summary.textContent = '其他 ' + (ordered.length - 6) + ' 个近期会话';
+    more.append(summary,...ordered.slice(6).map(({session,status}) => agentRow(session,status)));
+    rows.push(more);
+  }
+  el('agents').replaceChildren(...(rows.length ? rows : [row('暂无近期 Agent 活动','')]));
+  const history = (data.agentEvents || []).slice(0,5).map(agentEventRow);
+  el('agentEvents').replaceChildren(...(history.length ? history : [row('暂无记录','')]));
+}
+function renderHardware(healthy) {
+  const hw = data.snapshots.find(s => s.id === 'mac');
+  const p = hw?.payload;
+  const current = fresh(hw?.observed_at);
+  if (p) {
+    el('cpu').textContent = p.cpu.toFixed(1) + '%';
+    el('cpubar').value = p.cpu;
+    el('ram').textContent = gb(p.ramUsed);
+    el('rambar').value = 100 * p.ramUsed / p.ramTotal;
+    el('total').textContent = '共 ' + gb(p.ramTotal);
+    el('compressed').textContent = gb(p.compressed);
+    el('pressure').textContent = '内存压力 ' + (['正常','警告','严重'][p.pressureLevel] ?? '未知') + (p.pressure === null ? '' : ' · ' + p.pressure + '%');
+    el('pressure').className = 'detail ' + (p.pressureLevel > 0 ? 'stale' : '');
+    el('swap').textContent = gb(p.swapUsed);
+    el('swapTotal').textContent = '共 ' + gb(p.swapTotal);
+  }
+  for (const card of document.querySelectorAll('.card')) card.style.opacity = current && healthy ? 1 : 0.55;
+  el('updated').textContent = hw?.observed_at ? '硬件采集 ' + time(hw.observed_at) + (current && healthy ? '' : ' · 数据已过期或失联') : '等待硬件采集';
+  el('updated').className = current && healthy ? '' : 'stale';
+}
+function renderServices(healthy) {
+  const services = data.snapshots.filter(s => s.kind === 'service').map(s => {
+    const stale = !healthy || !fresh(s.observed_at);
+    return row(s.label, stale ? '状态过期' : status(s.payload), stale ? 'stale' : s.payload?.running ? 'ok' : '');
+  });
+  el('services').replaceChildren(...services);
+  const events = data.events.slice(0,5).map(e => row(labels[e.entity_id] || e.entity_id, status(e.payload) + ' · ' + time(e.observed_at)));
+  el('events').replaceChildren(...(events.length ? events : [row('暂无变化','')]));
+}
+function render() {
+  const healthy = connected && Date.now() - lastSuccess < 12000;
+  el('connection').textContent = healthy ? '● 已连接' : '● 连接中断 / 重试';
+  el('connection').className = healthy ? 'ok' : 'stale';
+  if (!data) return;
+  renderHardware(healthy);
+  renderAgents(healthy);
+  renderServices(healthy);
+}
 async function refresh(){if(refreshing)return;refreshing=true;try{const r=await fetch('/api/v1/overview',{signal:AbortSignal.timeout(2000),cache:'no-store'});if(!r.ok)throw Error();data=await r.json();lastSuccess=Date.now();connected=true;}catch{connected=false;}finally{refreshing=false;render();}}
 const stream=new EventSource('/api/v1/stream');stream.addEventListener('change',refresh);stream.onopen=refresh;stream.onerror=()=>{connected=false;render();};setInterval(refresh,5000);setInterval(render,1000);refresh();
 </script></html>

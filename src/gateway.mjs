@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { validateAgent, writeAgentEvent } from './agent.mjs';
 
 export const entities = {
   mac: ['本机硬件','hardware'],
@@ -18,7 +19,7 @@ function validate(item) {
   const payload = item.payload;
   if (!payload || typeof payload !== 'object') throw new Error('invalid payload');
   if (item.entity === 'mac') {
-    if (Object.keys(payload).some(key=>!hardwareKeys.includes(key)) || hardwareKeys.some(key=>typeof payload[key] !== 'number'||!Number.isFinite(payload[key])||payload[key]<0)) throw new Error('invalid hardware');
+    if (Object.keys(payload).some(key=>!hardwareKeys.includes(key)) || hardwareKeys.some(key=>payload[key]===null&&['pressure','pressureLevel'].includes(key)?false:typeof payload[key] !== 'number'||!Number.isFinite(payload[key])||payload[key]<0)) throw new Error('invalid hardware');
     if (item.eventId) throw new Error('invalid event');
   } else if (Object.keys(payload).some(key=>!['running','loaded'].includes(key)) || typeof payload.running!=='boolean' || (payload.loaded!==undefined && typeof payload.loaded!=='boolean')) throw new Error('invalid service');
   if (item.eventId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.eventId)) throw new Error('invalid event');
@@ -74,17 +75,31 @@ export async function startGateway({connectionString, port=17433, host='127.0.0.
       if(req.method==='GET'&&req.url==='/api/v1/overview') {
         const {rows:[overview]}=await pool.query(`SELECT
           (SELECT COALESCE(json_agg(s ORDER BY s.id),'[]') FROM
-            (SELECT e.*,c.observed_at,c.received_at,c.payload FROM entities e LEFT JOIN current_snapshots c ON e.id=c.entity_id) s) AS snapshots,
+            (SELECT e.*,c.observed_at,c.received_at,c.payload FROM entities e LEFT JOIN current_snapshots c ON e.id=c.entity_id WHERE e.kind<>'agent') s) AS snapshots,
           (SELECT COALESCE(json_agg(e ORDER BY e.observed_at DESC),'[]') FROM
-            (SELECT entity_id,observed_at,payload FROM events ORDER BY observed_at DESC LIMIT 12) e) AS events`);
+            (SELECT v.entity_id,v.observed_at,v.payload FROM events v JOIN entities e ON e.id=v.entity_id WHERE e.kind<>'agent' ORDER BY observed_at DESC LIMIT 12) e) AS events,
+          (SELECT COALESCE(json_agg(s ORDER BY s.observed_at DESC),'[]') FROM
+            (SELECT e.id,c.observed_at,c.received_at,c.payload FROM current_snapshots c JOIN entities e ON e.id=c.entity_id WHERE e.kind='agent' ORDER BY c.observed_at DESC LIMIT 100) s) AS agents,
+          (SELECT COALESCE(json_agg(e ORDER BY e.observed_at DESC),'[]') FROM
+            (SELECT v.entity_id,v.observed_at,v.payload FROM events v JOIN entities e ON e.id=v.entity_id WHERE e.kind='agent' ORDER BY v.observed_at DESC LIMIT 24) e) AS "agentEvents"`);
         res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({...overview,serverTime:new Date()})); return;
       }
-      if(req.method==='POST'&&['/api/v1/snapshots','/api/v1/events'].includes(req.url)) {
+      if(req.method==='POST'&&['/api/v1/snapshots','/api/v1/events','/api/v1/agent-events'].includes(req.url)) {
         if(!req.headers['content-type']?.startsWith('application/json')) {res.writeHead(415);res.end();return;}
         const chunks=[]; let size=0;
         for await(const chunk of req) {size+=chunk.length; if(size>16384){res.writeHead(413);res.end();return;} chunks.push(chunk);}
-        let item; try { item=validate(JSON.parse(Buffer.concat(chunks))); if(req.url.endsWith('/events')&&!item.eventId) throw new Error(); } catch {res.writeHead(400);res.end();return;}
-        await write(item); res.writeHead(204);res.end();return;
+        const agentEvent = req.url === '/api/v1/agent-events';
+        let item;
+        try {
+          const payload = JSON.parse(Buffer.concat(chunks));
+          item = agentEvent ? validateAgent(payload) : validate(payload);
+          if (req.url === '/api/v1/events' && !item.eventId) throw new Error();
+        } catch {res.writeHead(400);res.end();return;}
+        if (agentEvent) {
+          const client = await pool.connect();
+          try { await writeAgentEvent(client, item); } finally { client.release(); }
+        } else await write(item);
+        res.writeHead(204);res.end();return;
       }
       res.writeHead(404);res.end();
     }catch {if(!res.headersSent)res.writeHead(503);res.end();}

@@ -6,7 +6,7 @@ import { appendFileSync, readFileSync, writeFileSync, renameSync, mkdirSync } fr
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 const exec=promisify(execFile);
-const servicePorts={ollama:Number(process.env.MONITOR_OLLAMA_PORT||11439),tts:8765,ttsweb:7860,voice:4192};
+const servicePorts={ollama:Number(process.env.MONITOR_OLLAMA_PORT||11439),tts:Number(process.env.MONITOR_TTS_PORT||8765),ttsweb:7860,voice:4192};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function tcp(port) {
   return new Promise(resolve=>{const socket=createConnection({host:'127.0.0.1',port}); const done=value=>{socket.destroy();resolve(value);};socket.setTimeout(250);socket.once('connect',()=>done(true));socket.once('timeout',()=>done(false));socket.once('error',()=>done(false));});
